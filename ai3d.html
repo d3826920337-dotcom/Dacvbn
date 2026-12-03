@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 3D Studio</title>
+<style>
+  :root {
+    --bg: #0e0e0f;
+    --panel: #161618;
+    --border: #2a2a2e;
+    --accent: #7c6af7;
+    --accent2: #c084fc;
+    --text: #e8e8ed;
+    --muted: #6e6e78;
+    --input-bg: #1c1c1f;
+    --danger: #f87171;
+    --success: #4ade80;
+    --chat-user: #1e1b3a;
+    --chat-ai: #1a1a1e;
+    color-scheme: dark;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width:100%; height:100%; background:var(--bg); color:var(--text); font-family:'Inter',system-ui,-apple-system,sans-serif; font-size:14px; overflow:hidden; padding-top:var(--safe-top); padding-bottom:var(--safe-bottom); }
+  body::before { content:''; position:fixed; inset:0 0 auto; height:var(--safe-top); background:var(--bg); z-index:100; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  #header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--panel); flex-shrink:0; z-index:10; }
+  #header .logo { display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; letter-spacing:-0.3px; }
+  #header .logo svg { width:24px; height:24px; }
+  #header .logo span { background:linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  #header .spacer { flex:1; }
+  .hbtn { background:var(--input-bg); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:6px 10px; cursor:pointer; font-size:12px; display:flex; align-items:center; gap:5px; transition:color .15s,border-color .15s; }
+  .hbtn:hover { color:var(--text); border-color:var(--accent); }
+  #main { display:flex; flex:1; overflow:hidden; }
+  #viewport-wrap { flex:1; position:relative; overflow:hidden; }
+  #three-canvas { display:block; width:100%; height:100%; }
+  #hud { position:absolute; top:10px; left:10px; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  .hud-badge { background:rgba(14,14,15,.7); backdrop-filter:blur(8px); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:11px; color:var(--muted); }
+  #selected-info { position:absolute; top:10px; right:10px; background:rgba(14,14,15,.8); backdrop-filter:blur(8px); border:1px solid var(--border); border-radius:10px; padding:10px 12px; min-width:160px; font-size:12px; display:none; }
+  #selected-info.visible { display:block; }
+  #selected-info .si-name { font-weight:600; font-size:13px; margin-bottom:6px; color:var(--accent2); }
+  #selected-info .si-row { display:flex; justify-content:space-between; gap:8px; color:var(--muted); margin-bottom:2px; }
+  #selected-info .si-row span:last-child { color:var(--text); }
+  #viewport-controls { position:absolute; bottom:12px; right:12px; display:flex; flex-direction:column; gap:6px; }
+  .vc-btn { width:36px; height:36px; background:rgba(22,22,24,.85); backdrop-filter:blur(8px); border:1px solid var(--border); border-radius:9px; color:var(--muted); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:15px; transition:color .15s,border-color .15s; }
+  .vc-btn:hover { color:var(--text); border-color:var(--accent); }
+  .vc-btn.active { color:var(--accent); border-color:var(--accent); }
+  #axis-indicator { position:absolute; bottom:12px; left:12px; width:60px; height:60px; }
+  #axis-indicator canvas { width:60px; height:60px; }
+  #chat-panel { width:320px; display:flex; flex-direction:column; border-left:1px solid var(--border); background:var(--panel); flex-shrink:0; transition:transform .25s; }
+  #chat-header { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border); font-size:13px; font-weight:600; color:var(--text); flex-shrink:0; }
+  #chat-header .dot { width:7px; height:7px; border-radius:50%; background:var(--success); box-shadow:0 0 6px var(--success); }
+  #messages { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:10px; scroll-behavior:smooth; }
+  #messages::-webkit-scrollbar { width:4px; }
+  #messages::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .msg { display:flex; flex-direction:column; gap:4px; animation:fadeUp .2s ease; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+  .msg-label { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:0 2px; }
+  .msg-bubble { padding:9px 12px; border-radius:10px; line-height:1.5; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+  .msg.user .msg-bubble { background:var(--chat-user); border:1px solid rgba(124,106,247,.2); color:var(--text); border-bottom-right-radius:3px; }
+  .msg.ai .msg-bubble { background:var(--chat-ai); border:1px solid var(--border); color:var(--text); border-bottom-left-radius:3px; }
+  .msg.system .msg-bubble { background:transparent; border:1px dashed var(--border); color:var(--muted); font-size:11px; text-align:center; }
+  .msg.error .msg-bubble { background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.3); color:var(--danger); }
+  .action-tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+  .action-tag { font-size:10px; padding:2px 7px; border-radius:20px; background:rgba(124,106,247,.12); border:1px solid rgba(124,106,247,.25); color:var(--accent2); font-weight:500; }
+  #chat-input-area { padding:10px 12px; border-top:1px solid var(--border); flex-shrink:0; }
+  #input-wrap { display:flex; gap:8px; align-items:flex-end; }
+  #prompt { flex:1; background:var(--input-bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:9px 12px; font-size:13px; font-family:inherit; resize:none; max-height:100px; min-height:38px; outline:none; line-height:1.4; transition:border-color .15s; }
+  #prompt:focus { border-color:var(--accent); }
+  #prompt::placeholder { color:var(--muted); }
+  #send-btn { width:38px; height:38px; flex-shrink:0; background:linear-gradient(135deg,var(--accent),var(--accent2)); border:none; border-radius:10px; color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px; transition:opacity .15s,transform .1s; }
+  #send-btn:hover { opacity:.85; }
+  #send-btn:active { transform:scale(.93); }
+  #suggestions { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .sug { font-size:11px; padding:4px 9px; background:var(--input-bg); border:1px solid var(--border); border-radius:20px; color:var(--muted); cursor:pointer; transition:color .15s,border-color .15s; white-space:nowrap; }
+  .sug:hover { color:var(--text); border-color:var(--accent); }
+  #obj-list-panel { position:absolute; top:10px; left:50%; transform:translateX(-50%); display:flex; gap:5px; flex-wrap:nowrap; overflow-x:auto; max-width:calc(100% - 180px); padding:0 4px; }
+  .obj-chip { background:rgba(22,22,24,.85); backdrop-filter:blur(8px); border:1px solid var(--border); border-radius:20px; padding:4px 10px; font-size:11px; color:var(--muted); cursor:pointer; white-space:nowrap; transition:color .15s,border-color .15s; flex-shrink:0; }
+  .obj-chip:hover { color:var(--text); border-color:var(--accent); }
+  .obj-chip.selected { color:var(--accent2); border-color:var(--accent); }
+  .spinner { display:inline-block; width:12px; height:12px; border:2px solid rgba(124,106,247,.3); border-top-color:var(--accent); border-radius:50%; animation:spin .6s linear infinite; vertical-align:middle; margin-right:6px; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  #chat-toggle { display:none; position:fixed; bottom:calc(16px + var(--safe-bottom)); right:16px; width:52px; height:52px; background:linear-gradient(135deg,var(--accent),var(--accent2)); border:none; border-radius:50%; color:#fff; font-size:22px; cursor:pointer; box-shadow:0 4px 20px rgba(124,106,247,.4); z-index:50; align-items:center; justify-content:center; transition:transform .15s; }
+  #chat-toggle:active { transform:scale(.9); }
+  @media (max-width:700px) {
+    #chat-panel { position:fixed; inset:0; width:100%; z-index:40; transform:translateY(100%); border-left:none; border-top:1px solid var(--border); }
+    #chat-panel.open { transform:translateY(0); }
+    #chat-toggle { display:flex; }
+    #viewport-controls { bottom:80px; }
+    #obj-list-panel { max-width:100%; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="url(#lg1)" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M2 17l10 5 10-5" stroke="url(#lg1)" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M2 12l10 5 10-5" stroke="url(#lg1)" stroke-width="1.5" stroke-linejoin="round"/>
+        <defs><linearGradient id="lg1" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#7c6af7"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>
+      </svg>
+      <span>AI 3D Studio</span>
+    </div>
+    <div class="spacer"></div>
+    <button class="hbtn" id="clear-scene-btn">🗑 Очистить</button>
+  </div>
+  <div id="main">
+    <div id="viewport-wrap">
+      <canvas id="three-canvas"></canvas>
+      <div id="hud">
+        <div class="hud-badge" id="hud-objects">Объектов: 0</div>
+        <div class="hud-badge" id="hud-fps">FPS: —</div>
+      </div>
+      <div id="obj-list-panel"></div>
+      <div id="selected-info">
+        <div class="si-name" id="si-name">—</div>
+        <div class="si-row"><span>X</span><span id="si-x">0</span></div>
+        <div class="si-row"><span>Y</span><span id="si-y">0</span></div>
+        <div class="si-row"><span>Z</span><span id="si-z">0</span></div>
+        <div class="si-row"><span>Тип</span><span id="si-type">—</span></div>
+        <div class="si-row" style="margin-top:6px"><span style="cursor:pointer;color:var(--danger)" id="si-delete">✕ Удалить</span></div>
+      </div>
+      <div id="viewport-controls">
+        <button class="vc-btn" id="vc-top">⊤</button>
+        <button class="vc-btn" id="vc-front">▣</button>
+        <button class="vc-btn" id="vc-persp">◈</button>
+        <button class="vc-btn" id="vc-reset">⌂</button>
+        <button class="vc-btn" id="vc-wire">◻</button>
+      </div>
+      <div id="axis-indicator"><canvas id="axis-canvas" width="120" height="120"></canvas></div>
+    </div>
+    <div id="chat-panel">
+      <div id="chat-header"><div class="dot"></div>AI-ассистент</div>
+      <div id="messages">
+        <div class="msg system"><div class="msg-bubble">Опиши сцену — я построю её в 3D.\nПример: «синий куб рядом с красной сферой»</div></div>
+      </div>
+      <div id="chat-input-area">
+        <div id="input-wrap">
+          <textarea id="prompt" rows="1" placeholder="Добавь красный куб..."></textarea>
+          <button id="send-btn">↑</button>
+        </div>
+        <div id="suggestions">
+          <div class="sug">🔵 Синяя сфера</div>
+          <div class="sug">🟨 Жёлтый куб</div>
+          <div class="sug">🌲 Дерево</div>
+          <div class="sug">🌅 Закат</div>
+          <div class="sug">🏔 Горы</div>
+          <div class="sug">🤖 Робот</div>
+          <div class="sug">🏙 Город</div>
+          <div class="sug">очистить</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<button id="chat-toggle">💬</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ═══════════════════════════════════════
+   STATE
+═══════════════════════════════════════ */
+let scene,camera,renderer,raycaster,mouse;
+let objects=[];
+let selectedObj=null;
+let wireframeMode=false;
+let camTheta=Math.PI/4,camPhi=Math.PI/3.5,camRadius=12;
+let camTarget=new THREE.Vector3(0,0,0);
+let lastTime=performance.now(),frameCount=0;
+
+/* ═══════════════════════════════════════
+   THREE INIT
+═══════════════════════════════════════ */
+function initThree(){
+  const wrap=document.getElementById('viewport-wrap');
+  const canvas=document.getElementById('three-canvas');
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0e0e0f);
+  scene.fog=new THREE.FogExp2(0x0e0e0f,0.025);
+  camera=new THREE.PerspectiveCamera(55,wrap.clientWidth/wrap.clientHeight,0.1,1000);
+  updateCam();
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setSize(wrap.clientWidth,wrap.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  raycaster=new THREE.Raycaster();
+  mouse=new THREE.Vector2();
+  const grid=new THREE.GridHelper(30,30,0x2a2a2e,0x1e1e22);
+  scene.add(grid);
+  const amb=new THREE.AmbientLight(0xffffff,0.4);
+  scene.add(amb);
+  const dir=new THREE.DirectionalLight(0xffffff,1.2);
+  dir.position.set(8,12,6);
+  dir.castShadow=true;
+  dir.shadow.mapSize.set(2048,2048);
+  dir.shadow.camera.near=0.1;dir.shadow.camera.far=60;
+  dir.shadow.camera.left=-15;dir.shadow.camera.right=15;
+  dir.shadow.camera.top=15;dir.shadow.camera.bottom=-15;
+  scene.add(dir);
+  scene.add(new THREE.HemisphereLight(0x9090ff,0x404060,0.3));
+  const gnd=new THREE.Mesh(new THREE.PlaneGeometry(50,50),new THREE.ShadowMaterial({opacity:0.2}));
+  gnd.rotation.x=-Math.PI/2;gnd.receiveShadow=true;
+  scene.add(gnd);
+  window.addEventListener('resize',()=>{
+    camera.aspect=wrap.clientWidth/wrap.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(wrap.clientWidth,wrap.clientHeight);
+  });
+  setupControls();
+  animate();
+}
+
+function updateCam(){
+  camPhi=Math.max(0.05,Math.min(Math.PI/2-0.05,camPhi));
+  camRadius=Math.max(1,Math.min(80,camRadius));
+  camera.position.set(
+    camTarget.x+camRadius*Math.sin(camPhi)*Math.sin(camTheta),
+    camTarget.y+camRadius*Math.cos(camPhi),
+    camTarget.z+camRadius*Math.sin(camPhi)*Math.cos(camTheta)
+  );
+  camera.lookAt(camTarget);
+}
+
+function setupControls(){
+  const canvas=document.getElementById('three-canvas');
+  let drag=false,rmb=false,lx=0,ly=0;
+  canvas.addEventListener('mousedown',e=>{drag=true;rmb=e.button===2;lx=e.clientX;ly=e.clientY;});
+  window.addEventListener('mouseup',()=>drag=false);
+  window.addEventListener('mousemove',e=>{
+    if(!drag)return;
+    const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;
+    if(rmb){
+      const spd=0.005*camRadius;
+      const r=new THREE.Vector3().crossVectors(camera.getWorldDirection(new THREE.Vector3()),camera.up).normalize();
+      camTarget.addScaledVector(r,-dx*spd);
+      camTarget.addScaledVector(camera.up,dy*spd);
+    }else{camTheta-=dx*0.008;camPhi-=dy*0.008;}
+    updateCam();
+  });
+  canvas.addEventListener('wheel',e=>{e.preventDefault();camRadius*=1+e.deltaY*0.001;updateCam();},{passive:false});
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  canvas.addEventListener('click',e=>{
+    const r=canvas.getBoundingClientRect();
+    mouse.x=((e.clientX-r.left)/r.width)*2-1;
+    mouse.y=-((e.clientY-r.top)/r.height)*2+1;
+    pickObj();
+  });
+  let touches=[],pd0=0,touchOrbit=false;
+  canvas.addEventListener('touchstart',e=>{
+    e.preventDefault();touches=Array.from(e.touches);
+    if(touches.length===1){touchOrbit=true;lx=touches[0].clientX;ly=touches[0].clientY;}
+    else if(touches.length===2){touchOrbit=false;const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;pd0=Math.sqrt(dx*dx+dy*dy);}
+  },{passive:false});
+  canvas.addEventListener('touchmove',e=>{
+    e.preventDefault();touches=Array.from(e.touches);
+    if(touches.length===1&&touchOrbit){const dx=touches[0].clientX-lx,dy=touches[0].clientY-ly;lx=touches[0].clientX;ly=touches[0].clientY;camTheta-=dx*0.01;camPhi-=dy*0.01;updateCam();}
+    else if(touches.length===2){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;const d=Math.sqrt(dx*dx+dy*dy);camRadius*=pd0/d;pd0=d;updateCam();}
+  },{passive:false});
+  canvas.addEventListener('touchend',e=>{
+    if(e.touches.length===0&&e.changedTouches.length===1){
+      const t=e.changedTouches[0];const r=canvas.getBoundingClientRect();
+      mouse.x=((t.clientX-r.left)/r.width)*2-1;mouse.y=-((t.clientY-r.top)/r.height)*2+1;pickObj();
+    }
+    touches=Array.from(e.touches);
+  });
+}
+
+function pickObj(){
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObjects(objects.map(o=>o.mesh),true);
+  if(hits.length>0){
+    let h=hits[0].object;
+    while(h.parent&&!objects.find(o=>o.mesh===h))h=h.parent;
+    const f=objects.find(o=>o.mesh===h);
+    if(f){selectObj(f);return;}
+  }
+  deselect();
+}
+
+function selectObj(obj){
+  deselect(false);selectedObj=obj;
+  obj.mesh.traverse(c=>{if(c.isMesh&&c.material){if(!c.userData._em)c.userData._em=(c.material.emissive||new THREE.Color(0)).getHex();c.material.emissive=new THREE.Color(0x4a3a9e);}});
+  updateSelInfo();updateObjList();
+}
+
+function deselect(upd=true){
+  if(selectedObj){selectedObj.mesh.traverse(c=>{if(c.isMesh&&c.material&&c.userData._em!==undefined)c.material.emissive=new THREE.Color(c.userData._em);});selectedObj=null;}
+  if(upd){document.getElementById('selected-info').classList.remove('visible');updateObjList();}
+}
+
+function updateSelInfo(){
+  if(!selectedObj)return;
+  document.getElementById('selected-info').classList.add('visible');
+  document.getElementById('si-name').textContent=selectedObj.name;
+  document.getElementById('si-type').textContent=selectedObj.type;
+  const p=selectedObj.mesh.position;
+  document.getElementById('si-x').textContent=p.x.toFixed(2);
+  document.getElementById('si-y').textContent=p.y.toFixed(2);
+  document.getElementById('si-z').textContent=p.z.toFixed(2);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  frameCount++;
+  const now=performance.now();
+  if(now-lastTime>=1000){document.getElementById('hud-fps').textContent=`FPS: ${frameCount}`;frameCount=0;lastTime=now;}
+  drawAxis();renderer.render(scene,camera);
+}
+
+function drawAxis(){
+  const c=document.getElementById('axis-canvas');
+  const ctx=c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  const cx=c.width/2,cy=c.height/2;
+  [{dir:new THREE.Vector3(1,0,0),color:'#f87171',label:'X'},{dir:new THREE.Vector3(0,1,0),color:'#4ade80',label:'Y'},{dir:new THREE.Vector3(0,0,1),color:'#60a5fa',label:'Z'}].forEach(a=>{
+    const v=a.dir.clone().project(camera);
+    const px=cx+v.x*25,py=cy-v.y*25;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(px,py);ctx.strokeStyle=a.color;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle=a.color;ctx.font='bold 11px sans-serif';ctx.fillText(a.label,px+(px>cx?3:-11),py+4);
+  });
+}
+
+/* ═══════════════════════════════════════
+   OBJECT HELPERS
+═══════════════════════════════════════ */
+const COLOR_MAP={
+  красн:0xe74c3c,red:0xe74c3c,rouge:0xe74c3c,
+  синий:0x3498db,blue:0x3498db,голуб:0x00bcd4,
+  зелен:0x2ecc71,green:0x2ecc71,
+  жёлт:0xf1c40f,желт:0xf1c40f,yellow:0xf1c40f,
+  белый:0xffffff,white:0xffffff,
+  чёрн:0x222222,black:0x222222,
+  оранж:0xe67e22,orange:0xe67e22,
+  фиолет:0x9b59b6,purple:0x9b59b6,
+  розов:0xff79c6,pink:0xff79c6,
+  золот:0xffd700,gold:0xffd700,
+  серебр:0xc0c0c0,silver:0xc0c0c0,
+  серый:0x888888,gray:0x888888,grey:0x888888,
+  корич:0x8B4226,brown:0x8B4226,
+  бирюз:0x1abc9c,cyan:0x1abc9c,
+};
+
+function getColor(text){
+  const t=text.toLowerCase();
+  for(const[k,v]of Object.entries(COLOR_MAP))if(t.includes(k))return v;
+  return null;
+}
+
+function randColor(){return[0xe74c3c,0x3498db,0x2ecc71,0xf1c40f,0xe67e22,0x9b59b6,0x1abc9c,0xe91e63][Math.random()*8|0];}
+
+function getMat(text,color){
+  const t=text.toLowerCase();
+  if(t.includes('металл')||t.includes('metal'))return new THREE.MeshStandardMaterial({color,metalness:0.9,roughness:0.1});
+  if(t.includes('стекл')||t.includes('glass'))return new THREE.MeshPhysicalMaterial({color,transparent:true,opacity:0.3,roughness:0,metalness:0,transmission:0.9});
+  if(t.includes('светящ')||t.includes('glow')||t.includes('neon'))return new THREE.MeshStandardMaterial({color,emissive:new THREE.Color(color),emissiveIntensity:0.8});
+  return new THREE.MeshStandardMaterial({color,roughness:0.5,metalness:0.1});
+}
+
+function addToScene(mesh,name,type){
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.traverse(c=>{if(c.isMesh){c.castShadow=true;c.receiveShadow=true;}});
+  scene.add(mesh);
+  const e={mesh,name,type};objects.push(e);
+  document.getElementById('hud-objects').textContent=`Объектов: ${objects.length}`;
+  updateObjList();return e;
+}
+
+function removeObj(e){
+  scene.remove(e.mesh);
+  e.mesh.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material){if(Array.isArray(c.material))c.material.forEach(m=>m.dispose());else c.material.dispose();}});
+  objects=objects.filter(o=>o!==e);
+  document.getElementById('hud-objects').textContent=`Объектов: ${objects.length}`;
+  updateObjList();
+}
+
+function updateObjList(){
+  const p=document.getElementById('obj-list-panel');p.innerHTML='';
+  objects.forEach(o=>{
+    const c=document.createElement('div');c.className='obj-chip'+(o===selectedObj?' selected':'');
+    c.textContent=o.name;c.addEventListener('click',()=>o===selectedObj?deselect():selectObj(o));
+    p.appendChild(c);
+  });
+}
+
+/* ═══════════════════════════════════════
+   SCENE COMMANDS
+═══════════════════════════════════════ */
+const CMD={
+  cube(p){
+    const c=p.color||randColor();
+    const m=new THREE.Mesh(new THREE.BoxGeometry(p.size||1,p.size||1,p.size||1),getMat(p.mat||'',c));
+    m.position.set(p.x||0,(p.y||0)+(p.size||1)/2,p.z||0);
+    return addToScene(m,p.name||'Куб','Куб');
+  },
+  sphere(p){
+    const c=p.color||randColor(),r=p.r||0.75;
+    const m=new THREE.Mesh(new THREE.SphereGeometry(r,32,24),getMat(p.mat||'',c));
+    m.position.set(p.x||0,(p.y||0)+r,p.z||0);
+    return addToScene(m,p.name||'Сфера','Сфера');
+  },
+  cylinder(p){
+    const c=p.color||randColor(),h=p.h||2,r=p.r||0.5;
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,32),getMat(p.mat||'',c));
+    m.position.set(p.x||0,(p.y||0)+h/2,p.z||0);
+    return addToScene(m,p.name||'Цилиндр','Цилиндр');
+  },
+  cone(p){
+    const c=p.color||randColor(),h=p.h||2,r=p.r||0.75;
+    const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,32),getMat(p.mat||'',c));
+    m.position.set(p.x||0,(p.y||0)+h/2,p.z||0);
+    return addToScene(m,p.name||'Конус','Конус');
+  },
+  torus(p){
+    const c=p.color||randColor(),r=p.r||1,t=p.t||0.3;
+    const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,16,100),getMat(p.mat||'',c));
+    m.position.set(p.x||0,(p.y||0)+r,p.z||0);
+    return addToScene(m,p.name||'Тор','Тор');
+  },
+  plane(p){
+    const c=p.color||0x444455;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(p.w||5,p.d||5),new THREE.MeshStandardMaterial({color:c,roughness:0.8,side:THREE.DoubleSide}));
+    m.rotation.x=-Math.PI/2;m.position.set(p.x||0,p.y||0,p.z||0);
+    return addToScene(m,p.name||'Плоскость','Плоскость');
+  },
+  tree(p){
+    const g=new THREE.Group();const h=p.h||3;
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.2,h*0.4,8),new THREE.MeshStandardMaterial({color:0x6B4226,roughness:0.9}));
+    trunk.position.y=h*0.2;g.add(trunk);
+    [[0,h*0.4,0,h*0.5],[0,h*0.65,0,h*0.4],[0,h*0.85,0,h*0.3]].forEach(([tx,ty,tz,r])=>{
+      const l=new THREE.Mesh(new THREE.ConeGeometry(r,r*1.2,7),new THREE.MeshStandardMaterial({color:0x2d8a4e,roughness:0.8}));
+      l.position.set(tx,ty,tz);g.add(l);
+    });
+    g.position.set(p.x||0,p.y||0,p.z||0);
+    return addToScene(g,p.name||'Дерево','Дерево');
+  },
+  light(p){
+    const c=p.color||0xffffff;
+    const pl=new THREE.PointLight(c,p.intensity||1.5,30);
+    pl.position.set(p.x||0,p.y||6,p.z||0);pl.castShadow=true;
+    const helper=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,8),new THREE.MeshStandardMaterial({color:c,emissive:new THREE.Color(c),emissiveIntensity:1}));
+    const gr=new THREE.Group();gr.add(pl);gr.add(helper);
+    return addToScene(gr,p.name||'Свет','Свет');
+  },
+  bg(p){
+    const c=new THREE.Color(p.color||0x0e0e0f);
+    scene.background=c;scene.fog=new THREE.FogExp2(c,0.02);
+  },
+  clear(){[...objects].forEach(o=>removeObj(o));deselect();},
+  delete(p){
+    const o=objects.find(o=>o.name.toLowerCase().includes((p.name||'').toLowerCase()));
+    if(o){if(selectedObj===o)deselect();removeObj(o);}
+  },
+  move(p){
+    const o=objects.find(o=>o.name.toLowerCase().includes((p.name||'').toLowerCase()));
+    if(o){o.mesh.position.set(p.x||0,p.y||0,p.z||0);updateSelInfo();}
+  },
+  scale(p){
+    const o=objects.find(o=>o.name.toLowerCase().includes((p.name||'').toLowerCase()));
+    if(o)o.mesh.scale.setScalar(p.s||1);
+  },
+};
+
+/* ═══════════════════════════════════════
+   NLU PARSER — rule-based, no API
+═══════════════════════════════════════ */
+function parseAndBuild(text){
+  const t=text.toLowerCase().trim();
+  const created=[];
+  const replies=[];
+
+  // ── CLEAR ──
+  if(/очист|clear|удали все|убери все|сброс|reset/.test(t)){
+    CMD.clear();
+    return{reply:'Сцена очищена.',tags:[]};
+  }
+
+  // ── DELETE one ──
+  const delM=t.match(/удали\s+(.+)|delete\s+(.+)|убери\s+(.+)/);
+  if(delM){
+    const name=(delM[1]||delM[2]||delM[3]).trim();
+    CMD.delete({name});
+    return{reply:`Удалён: ${name}`,tags:[]};
+  }
+
+  // ── BACKGROUND / ENVIRONMENT ──
+  if(/закат|sunset|рассвет/.test(t)){
+    CMD.bg({color:new THREE.Color(0.9,0.35,0.1)});
+    CMD.light({name:'Закатный свет',color:0xff6633,intensity:2,x:10,y:8,z:-5});
+    CMD.light({name:'Розовый свет',color:0xff3366,intensity:1,x:-8,y:5,z:3});
+    replies.push('Закатное освещение');
+  }
+  if(/ночь|ночн|night/.test(t)){
+    CMD.bg({color:new THREE.Color(0.01,0.01,0.05)});
+    CMD.light({name:'Луна',color:0x8899ff,intensity:0.5,x:5,y:12,z:5});
+    replies.push('Ночная сцена');
+  }
+  if(/день|daylight|солнечн/.test(t)){
+    CMD.bg({color:new THREE.Color(0.4,0.6,0.9)});
+    replies.push('Дневное небо');
+  }
+
+  // ── COMPLEX SCENES ──
+  if(/горн|mountain|гор[аыу]/.test(t)&&!/скал/.test(t)){
+    // Mountain scene
+    CMD.bg({color:new THREE.Color(0.3,0.5,0.8)});
+    const peaks=[[-3,0,0,2.5,0x8899aa],[0,0,0,3.5,0x9aabb8],[3,0,0,2,0x778899],[-5,0,2,1.8,0x667788],[5,0,2,2.2,0x778899]];
+    peaks.forEach(([x,y,z,h,c],i)=>{
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(h*0.7,h,7),new THREE.MeshStandardMaterial({color:c,roughness:0.9}));
+      cone.position.set(x,h/2,z);addToScene(cone,`Гора ${i+1}`,'Конус');created.push(`Гора ${i+1}`);
+      // Snow cap
+      const snow=new THREE.Mesh(new THREE.ConeGeometry(h*0.25,h*0.3,7),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.3}));
+      snow.position.set(x,h*0.85,z);addToScene(snow,`Снег ${i+1}`,'Конус');
+    });
+    for(let i=0;i<5;i++){
+      CMD.tree({name:`Дерево ${i+1}`,x:(Math.random()-0.5)*10,y:0,z:(Math.random()-0.5)*6+3,h:1.5+Math.random()});
+      created.push(`Дерево ${i+1}`);
+    }
+    replies.push('Горный пейзаж с лесом');
+  }
+
+  if(/город|city|небоскр/.test(t)){
+    CMD.bg({color:new THREE.Color(0.05,0.05,0.12)});
+    const buildings=[[0,0,0,1.5,4],[3,0,0,1,6],[−3,0,0,1.2,5],[6,0,0,0.8,3],[−6,0,0,1,4],[1.5,0,3,0.9,3.5],[−1.5,0,3,1.1,2.5]];
+    buildings.forEach(([x,y,z,w,h],i)=>{
+      const c=[0x334455,0x445566,0x223344,0x556677][i%4];
+      const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),new THREE.MeshStandardMaterial({color:c,roughness:0.3,metalness:0.5}));
+      b.position.set(x,h/2,z);addToScene(b,`Здание ${i+1}`,'Куб');created.push(`Здание ${i+1}`);
+      // Windows (emissive)
+      for(let j=0;j<3;j++){
+        const wm=new THREE.Mesh(new THREE.BoxGeometry(w*0.3,0.15,0.01),new THREE.MeshStandardMaterial({color:0xffee88,emissive:new THREE.Color(0xffee88),emissiveIntensity:0.8}));
+        wm.position.set(x,j*(h/3)+0.5,z+w/2+0.01);scene.add(wm);
+      }
+    });
+    CMD.light({name:'Уличный фонарь 1',color:0xffaa44,intensity:1.5,x:0,y:4,z:5});
+    CMD.light({name:'Уличный фонарь 2',color:0xffaa44,intensity:1.5,x:4,y:4,z:-2});
+    replies.push('Ночной город');
+  }
+
+  if(/робот|robot/.test(t)){
+    const bx=CMD.cube({name:'Корпус',color:0x778899,size:0.8,x:0,y:0,z:0,mat:'металл'});
+    created.push('Корпус');
+    const head=CMD.cube({name:'Голова',color:0x889aab,size:0.5,x:0,y:1.0,z:0,mat:'металл'});created.push('Голова');
+    const la=CMD.cylinder({name:'Рука Л',color:0x667788,r:0.1,h:0.7,x:-0.6,y:0.4,z:0,mat:'металл'});created.push('Рука Л');
+    const ra=CMD.cylinder({name:'Рука П',color:0x667788,r:0.1,h:0.7,x:0.6,y:0.4,z:0,mat:'металл'});created.push('Рука П');
+    const ll=CMD.cylinder({name:'Нога Л',color:0x556677,r:0.12,h:0.8,x:-0.25,y:-0.4,z:0,mat:'металл'});created.push('Нога Л');
+    const rl=CMD.cylinder({name:'Нога П',color:0x556677,r:0.12,h:0.8,x:0.25,y:-0.4,z:0,mat:'металл'});created.push('Нога П');
+    // Eyes
+    const e1=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,8),new THREE.MeshStandardMaterial({color:0x00ffff,emissive:new THREE.Color(0x00ffff),emissiveIntensity:1}));
+    e1.position.set(-0.12,1.05,0.26);scene.add(e1);
+    const e2=e1.clone();e2.position.set(0.12,1.05,0.26);scene.add(e2);
+    replies.push('Робот собран');
+  }
+
+  if(/пирамид|pyramid/.test(t)){
+    const c=getColor(t)||randColor();
+    CMD.cone({name:'Пирамида',color:c,r:1.5,h:3,x:0,y:0,z:0});
+    created.push('Пирамида');replies.push('Пирамида создана');
+  }
+
+  if(/дерев|tree|лес|forest/.test(t)&&!/горн/.test(t)&&!/город/.test(t)){
+    const count=/лес|forest/.test(t)?8:1;
+    for(let i=0;i<count;i++){
+      const name=count>1?`Дерево ${i+1}`:'Дерево';
+      CMD.tree({name,x:count>1?(Math.random()-0.5)*12:0,y:0,z:count>1?(Math.random()-0.5)*12:0,h:1.5+Math.random()*2});
+      created.push(name);
+    }
+    replies.push(count>1?`Лес из ${count} деревьев`:'Дерево посажено');
+  }
+
+  // ── GENERIC SHAPES ──
+  // Parse: [color?] [mat?] [shape] [size?] [position?]
+  const shapes=[
+    {rx:/куб|box|cube/,fn:'cube',type:'Куб'},
+    {rx:/сфер|шар|sphere|ball/,fn:'sphere',type:'Сфера'},
+    {rx:/цилинд|cylinder/,fn:'cylinder',type:'Цилиндр'},
+    {rx:/конус|cone/,fn:'cone',type:'Конус'},
+    {rx:/тор(?!т)|torus|donut|бублик/,fn:'torus',type:'Тор'},
+    {rx:/плоскост|plane|пол|floor/,fn:'plane',type:'Плоскость'},
+    {rx:/свет|лампа|light|фонар/,fn:'light',type:'Свет'},
+  ];
+
+  shapes.forEach(s=>{
+    if(!s.rx.test(t))return;
+    if(created.length>0&&replies.length>0&&!/и\s/.test(t))return; // skip if complex scene already built
+
+    const color=getColor(t)||randColor();
+    const matStr=/металл|metal/.test(t)?'металл':/стекл|glass/.test(t)?'стекл':/светящ|glow|neon/.test(t)?'светящ':'';
+
+    // Size
+    let size=1;
+    const szM=t.match(/размер[ом]?\s*(\d+(?:\.\d+)?)|size\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:метр|м\b)/);
+    if(szM)size=parseFloat(szM[1]||szM[2]||szM[3]);
+    const bigM=/больш|огромн|giant|large|big/.test(t);
+    const smM=/маленьк|мал(?:ый)?|small|tiny/.test(t);
+    if(bigM)size*=2;if(smM)size*=0.5;
+
+    // Position — look for "рядом", "слева", "справа", "сзади" etc
+    let x=0,y=0,z=0;
+    if(objects.length>0){
+      const last=objects[objects.length-1].mesh.position;
+      if(/рядом|near|beside/.test(t)){x=last.x+2.5;y=0;z=last.z;}
+      else if(/слева|left/.test(t)){x=last.x-2.5;z=last.z;}
+      else if(/справа|right/.test(t)){x=last.x+2.5;z=last.z;}
+      else if(/сзади|behind/.test(t)){x=last.x;z=last.z+2.5;}
+      else if(/спереди|перед|front/.test(t)){x=last.x;z=last.z-2.5;}
+      else if(/над|above/.test(t)){x=last.x;y=last.y+2;z=last.z;}
+      else{x=(Math.random()-0.5)*6;z=(Math.random()-0.5)*6;}
+    }else{
+      if(!/центр|center/.test(t)){x=(Math.random()-0.5)*2;z=(Math.random()-0.5)*2;}
+    }
+
+    // Count
+    let count=1;
+    const cntM=t.match(/(\d+)\s+(?:куб|сфер|цилинд|конус|тор|дерев)/);
+    if(cntM)count=Math.min(parseInt(cntM[1]),12);
+
+    // Name
+    const colorName=Object.entries(COLOR_MAP).find(([k,v])=>v===color)?.[0]||'';
+    const baseName=colorName?colorName.charAt(0).toUpperCase()+colorName.slice(1)+' '+s.type:s.type;
+
+    for(let i=0;i<count;i++){
+      const name=count>1?`${baseName} ${i+1}`:baseName;
+      const ox=count>1?x+i*2.5:x;
+      const p={name,color,mat:matStr,x:ox,y,z,size,r:size*0.75,h:size*2,w:size*5,d:size*5,r:size,t:size*0.3,intensity:1.5};
+      CMD[s.fn](p);
+      created.push(name);
+    }
+    if(count>1)replies.push(`${count} ${s.type.toLowerCase()}а`);
+    else replies.push(`${baseName} добавлен`);
+  });
+
+  // ── LIGHT shortcut ──
+  if(/освети|добавь свет|add light/.test(t)&&!created.some(n=>n.includes('Свет'))){
+    CMD.light({name:'Источник света',color:0xffffff,intensity:1.5,x:3,y:8,z:3});
+    created.push('Источник света');replies.push('Свет добавлен');
+  }
+
+  // ── If nothing recognized ──
+  if(created.length===0&&replies.length===0){
+    return{
+      reply:'Не понял запрос. Попробуй: «красный куб», «синяя сфера рядом», «горный пейзаж», «робот», «город», «лес».',
+      tags:[]
+    };
+  }
+
+  // Auto-focus
+  if(objects.length>0){
+    const c=new THREE.Vector3();
+    objects.forEach(o=>c.add(o.mesh.position));
+    c.divideScalar(objects.length);
+    camTarget.copy(c);
+    camRadius=Math.max(8,objects.length*2);
+    updateCam();
+  }
+
+  return{reply:replies.join(', ')+'.',tags:created.map(n=>`+ ${n}`)};
+}
+
+/* ═══════════════════════════════════════
+   CHAT
+═══════════════════════════════════════ */
+function addMsg(role,text,tags=[]){
+  const wrap=document.getElementById('messages');
+  const div=document.createElement('div');div.className=`msg ${role}`;
+  const labels={user:'Вы',ai:'AI',system:'',error:'⚠'};
+  if(labels[role]){const l=document.createElement('div');l.className='msg-label';l.textContent=labels[role];div.appendChild(l);}
+  const b=document.createElement('div');b.className='msg-bubble';b.textContent=text;div.appendChild(b);
+  if(tags.length){const tr=document.createElement('div');tr.className='action-tags';tags.forEach(t=>{const s=document.createElement('span');s.className='action-tag';s.textContent=t;tr.appendChild(s);});div.appendChild(tr);}
+  wrap.appendChild(div);wrap.scrollTop=wrap.scrollHeight;
+}
+
+function handleSend(){
+  const ta=document.getElementById('prompt');
+  const text=ta.value.trim();if(!text)return;
+  ta.value='';ta.style.height='auto';
+  addMsg('user',text);
+  try{
+    const{reply,tags}=parseAndBuild(text);
+    addMsg('ai',reply,tags);
+  }catch(e){
+    addMsg('error',`Ошибка: ${e.message}`);
+  }
+}
+
+document.getElementById('send-btn').addEventListener('click',handleSend);
+document.getElementById('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();handleSend();}});
+document.getElementById('prompt').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,100)+'px';});
+document.querySelectorAll('.sug').forEach(s=>s.addEventListener('click',()=>{document.getElementById('prompt').value=s.textContent.replace(/^.\s/,'');handleSend();}));
+
+document.getElementById('vc-top').addEventListener('click',()=>{camTheta=0;camPhi=0.01;updateCam();});
+document.getElementById('vc-front').addEventListener('click',()=>{camTheta=0;camPhi=Math.PI/2-0.01;updateCam();});
+document.getElementById('vc-persp').addEventListener('click',()=>{camTheta=Math.PI/4;camPhi=Math.PI/3.5;updateCam();});
+document.getElementById('vc-reset').addEventListener('click',()=>{camTarget.set(0,0,0);camTheta=Math.PI/4;camPhi=Math.PI/3.5;camRadius=12;updateCam();});
+document.getElementById('vc-wire').addEventListener('click',function(){
+  wireframeMode=!wireframeMode;this.classList.toggle('active',wireframeMode);
+  objects.forEach(o=>o.mesh.traverse(c=>{if(c.isMesh&&c.material)c.material.wireframe=wireframeMode;}));
+});
+document.getElementById('clear-scene-btn').addEventListener('click',()=>{CMD.clear();addMsg('system','Сцена очищена');});
+document.getElementById('si-delete').addEventListener('click',()=>{if(selectedObj){const n=selectedObj.name;removeObj(selectedObj);deselect();addMsg('system',`Удалён: ${n}`);}});
+document.getElementById('chat-toggle').addEventListener('click',()=>document.getElementById('chat-panel').classList.toggle('open'));
+
+initThree();
+</script>
+</body>
+</html>
